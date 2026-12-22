@@ -38,7 +38,7 @@ import { AlertsPopover } from './src/components/AlertsPopover';
 import { CommunityChatModal } from './src/components/CommunityChatModal';
 import { AccountSubModalKey, AccountSubModals } from './src/components/AccountSubModals';
 import { HonestyPledgeScreen } from './src/components/HonestyPledgeScreen';
-import { GoogleSignInScreen } from './src/components/GoogleSignInScreen';
+import { GoogleSignInScreen, canUseOfflinePreview } from './src/components/GoogleSignInScreen';
 import { OnboardingScreen } from './src/components/OnboardingScreen';
 import { StartupSplash } from './src/components/StartupSplash';
 import { AmbientAuraBackdrop } from './src/components/AmbientAuraBackdrop';
@@ -374,7 +374,7 @@ const NoorFlowAppShell: React.FC = React.memo(() => {
     );
   }
 
-  if (!googleUser) {
+  if (!googleUser && !(canUseOfflinePreview && isGuest)) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: isDark ? '#0D131F' : '#FFF5F8' }]} edges={['top']}>
         <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />

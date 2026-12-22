@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { isRunningInExpoGo } from 'expo';
+import { isFirebaseConfigured } from '../services/firebase';
 import {
   ActivityIndicator,
   ScrollView,
@@ -15,10 +17,13 @@ import { copyNativeText } from '../services/googleAuth';
 import { GoogleLogoIcon } from './GoogleLogoIcon';
 import { AmbientAuraBackdrop } from './AmbientAuraBackdrop';
 
+// Only allow local guest previews when there is no configured cloud backend.
+export const canUseOfflinePreview = __DEV__ && isRunningInExpoGo() && !isFirebaseConfigured;
+
 const DEBUG_SHA1 = '5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25';
 
 export const GoogleSignInScreen: React.FC = () => {
-  const { signInWithGoogleAccount } = useNoorFlow();
+  const { signInWithGoogleAccount, continueAsGuest } = useNoorFlow();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelledHint, setCancelledHint] = useState(false);
@@ -31,7 +36,11 @@ export const GoogleSignInScreen: React.FC = () => {
     setCopiedSha(false);
     setLoading(true);
     try {
-      await signInWithGoogleAccount();
+      if (canUseOfflinePreview) {
+        await continueAsGuest();
+      } else {
+        await signInWithGoogleAccount();
+      }
       HapticManager.success();
     } catch (e: unknown) {
       const code = (e as { code?: string })?.code;
@@ -69,10 +78,12 @@ export const GoogleSignInScreen: React.FC = () => {
             <Ionicons name="shield-checkmark" size={28} color="#B83B66" />
           </View>
 
-          <Text style={styles.eyebrow}>Cloud Sync & Account Recovery</Text>
-          <Text style={styles.title}>Continue with Google</Text>
+          <Text style={styles.eyebrow}>{canUseOfflinePreview ? 'Offline development preview' : 'Cloud Sync & Account Recovery'}</Text>
+          <Text style={styles.title}>{canUseOfflinePreview ? 'Preview NoorFlow' : 'Continue with Google'}</Text>
           <Text style={styles.subtitle}>
-            Choose a Google account on your phone to sync your NoorFlow journey. Signing in with the same account later restores your saved profile and prayer progress automatically.
+            {canUseOfflinePreview
+              ? 'Explore the app locally as a guest. Google sign-in, cloud sync and Android notifications require a native development build.'
+              : 'Choose a Google account on your phone to sync your NoorFlow journey. Signing in with the same account later restores your saved profile and prayer progress automatically.'}
           </Text>
 
           {cancelledHint ? (
@@ -110,12 +121,12 @@ export const GoogleSignInScreen: React.FC = () => {
             {loading ? (
               <>
                 <ActivityIndicator size="small" color="#B83B66" />
-                <Text style={styles.googleBtnText}>Checking NoorFlow cloud profile...</Text>
+                <Text style={styles.googleBtnText}>{canUseOfflinePreview ? 'Opening offline preview...' : 'Checking NoorFlow cloud profile...'}</Text>
               </>
             ) : (
               <>
-                <GoogleLogoIcon size={21} />
-                <Text style={styles.googleBtnText}>Sign in with Google</Text>
+                {canUseOfflinePreview ? <Ionicons name="person-outline" size={21} color="#B83B66" /> : <GoogleLogoIcon size={21} />}
+                <Text style={styles.googleBtnText}>{canUseOfflinePreview ? 'Continue as guest (preview)' : 'Sign in with Google'}</Text>
               </>
             )}
           </TouchableOpacity>
