@@ -30,4 +30,4 @@ See `PUBLICATION-NOTES.md` for the remaining work. The private deployment and th
 
 ## Licensing
 
-The included Expo template license notice is preserved. A project-wide open-source license for NoorFlow's original code is pending the owner's confirmation. Until then, public visibility does not grant general redistribution rights.
+NoorFlow's original public mobile-client code is offered under the [MIT License](LICENSE). The Expo template copyright notice is preserved. Third-party dependencies and assets retain their respective licenses; this license does not grant rights to unrelated third-party materials or to the separate private admin project.
