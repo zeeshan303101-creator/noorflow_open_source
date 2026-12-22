@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "NoorFlow",
+    "slug": "noorflow",
+    "version": "1.2.10",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#334155"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.noorflow.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "NoorFlow uses your location to calculate accurate local prayer times and Qibla direction.",
+        "NSCameraUsageDescription": "NoorFlow uses your camera so you can capture and share photos in Community Chat.",
+        "NSPhotoLibraryUsageDescription": "NoorFlow accesses your photo library so you can share images in Community Chat.",
+        "NSMotionUsageDescription": "NoorFlow uses device compass sensors to point accurately toward the Qibla."
+      }
+    },
+    "android": {
+      "package": "com.noorflow.app",
+      "versionCode": 112,
+      "googleServicesFile": "./android/app/google-services.json",
+      "adaptiveIcon": {
+        "backgroundColor": "#334155",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "NoorFlow uses your location for accurate prayer times and Qibla direction."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "NoorFlow accesses your gallery to share photos in Community Chat.",
+          "cameraPermission": "NoorFlow uses your camera to take photos for Community Chat."
+        }
+      ],
+      "expo-notifications"
+    ]
+  }
+}

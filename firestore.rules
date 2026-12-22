@@ -1,0 +1,593 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Database: configure a separate development project.
+    //
+    // Collection: nf_app_users
+    // Document ID: {userId} (Firebase Auth UID)
+    // Fields:
+    //   - id: string (required, immutable for non-admin, must match userId)
+    //   - name: string (required, 1..80 chars)
+    //   - email: string | null (optional, <= 254 chars, valid email if non-empty)
+    //   - isGuest: bool (optional)
+    //   - age: number (required, 0..150)
+    //   - masjidId: string (required, <= 128 chars)
+    //   - emblemId: string (required, <= 64 chars)
+    //   - createdAt: number (required, > 0, immutable for non-admin)
+    //   - lastActiveAt: number (required, >= 0)
+    //   - avatarTrialStartedAt: number | null (optional)
+    //   - online: bool (required)
+    //   - jamaatRemindersEnabled: bool (required)
+    //   - chatSoundEnabled: bool (optional)
+    //   - chatHapticsEnabled: bool (optional)
+    //   - chatClearedAt: number (optional, >= 0)
+    //   - typingTo: string | null (optional, <= 128 chars)
+    //   - typingAt: number (optional, >= 0)
+    //   - theme: string (optional, 'light' | 'dark')
+    //   - language: string (optional, 'default' | 'en' | 'hi' | 'ur' | 'ar')
+    //   - cityName: string (required, <= 120 chars)
+    //   - lat: number (required, -90..90)
+    //   - lng: number (required, -180..180)
+    //   - logs: map (required, <= 2000 entries)
+    //   - tasbih: map (required, <= 20 entries)
+    //   - planner: map (optional, <= 2000 entries)
+    //   - reflections: map (optional, <= 2000 entries)
+    //   - masjidProofs: list (optional, <= 200 items)
+    //   - moderation: map | null (optional, admin-only write; status/reason/until/warnings/updatedAt/updatedBy)
+    // Note: Community leaderboard & chat names require authenticated read on nf_app_users.
+    //       For stricter PII isolation in future releases, split email into a private subcollection/collection.
+    //
+    // Collection: nf_app_masjids
+    // Document ID: {masjidId}
+    // Fields:
+    //   - id: string (required, immutable, must match masjidId)
+    //   - name: string (required, 1..160 chars)
+    //   - area, streetMark, city, state, country, scheduleDate: string (optional, <= 120 chars each)
+    //   - deleted: bool (optional; soft-delete tombstone requires id, name, deleted == true)
+    //   - announcement: string (required when not deleted, <= 1000 chars)
+    //   - timings: map (required when not deleted; fajr/dhuhr/asr/maghrib/isha with azaan & jamaat strings)
+    //   - jummahAzaan: string (required when not deleted, <= 20 chars)
+    //   - jummahJamaat: string (required when not deleted, <= 20 chars)
+    //
+    // Collection: nf_app_chats
+    // Document ID: {chatId}
+    // Fields:
+    //   - id: string (required, immutable, must match chatId)
+    //   - threadId: string (required, immutable, 1..128 chars)
+    //   - senderId: string (required, immutable, 1..128 chars, must match request.auth.uid on create)
+    //   - recipientId: string (required, immutable, 1..128 chars)
+    //   - text: string (required, <= 4000 chars)
+    //   - imageDataUrl: string (optional, <= 950000 chars)
+    //   - audioDataUrl: string (optional, <= 950000 chars)
+    //   - audioDurationSec: number (optional, 0..600)
+    //   - replyTo: map (optional; id, senderName, text, hasImage, hasAudio)
+    //   - editedAt: number (optional, >= 0)
+    //   - seenBy: map (optional, <= 500 entries, uid -> timestamp number)
+    //   - createdAt: number (required, immutable, > 0)
+    //   - serverCreatedAt: number (optional, immutable, >= 0)
+    //   - expiresAt: number (required, immutable, > createdAt)
+    //   - serverTs: timestamp (optional, immutable)
+    //
+    // Collection: nf_app_notifications
+    // Document ID: {notifId}
+    // Fields:
+    //   - id: string (required, immutable, must match notifId)
+    //   - type: string (required, immutable, 'masjid' | 'chat' | 'proof' | 'member' | 'moderation')
+    //   - masjidAction: string (optional, 'added' | 'updated' | 'removed')
+    //   - title: string (required, 1..200 chars)
+    //   - detail: string (required, <= 600 chars)
+    //   - actorId: string (required, immutable, 1..128 chars)
+    //   - actorName: string (required, 1..80 chars)
+    //   - target: string (required, 'prayers' | 'timings' | 'ranks' | 'account' | 'community')
+    //   - createdAt: number (required, immutable, > 0)
+    //   - read: bool (optional)
+    //
+    // Collection: nf_app_reports
+    // Document ID: {reportId}
+    // Fields:
+    //   - id: string (required, immutable, must match reportId)
+    //   - messageId: string (required, immutable, 1..128 chars)
+    //   - messageText: string (required, <= 4000 chars)
+    //   - hasMedia: bool (optional)
+    //   - senderId: string (required, immutable, 1..128 chars)
+    //   - senderName: string (required, 1..80 chars)
+    //   - reporterId: string (required, immutable, must match request.auth.uid on create)
+    //   - reporterName: string (required, 1..80 chars)
+    //   - reason: string (required, 1..500 chars)
+    //   - status: string (required, 'open' on create; 'open' | 'resolved' | 'dismissed' on admin update)
+    //   - createdAt: number (required, immutable, > 0)
+    //   - resolvedAt: number (optional, admin-only)
+    //   - resolvedBy: string (optional, <= 254 chars, admin-only)
+    //   - resolutionNote: string (optional, <= 500 chars, admin-only)
+    //
+    // Collection: nf_app_bans
+    // Document ID: {banId} (target UID)
+    // Fields:
+    //   - id: string (required, must match banId)
+    //   - uid: string (required, 1..128 chars)
+    //   - email: string | null (optional, <= 254 chars)
+    //   - name: string | null (optional, <= 80 chars)
+    //   - status: string (required, 'suspended' | 'banned')
+    //   - reason: string (required, 1..500 chars)
+    //   - until: number | null (optional, >= 0)
+    //   - updatedAt: number (required, > 0)
+    //   - updatedBy: string (required, 1..254 chars)
+    //
+    // Collection: nf_app_admin_config
+    // Document ID: {configId} (e.g. 'moderation')
+    // Fields:
+    //   - customBlockedWords: list (required, <= 500 items)
+    //   - autoFilterEnabled: bool (required)
+    //   - autoWarnOnFilter: bool (required)
+    //   - updatedAt: number (required, > 0)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.get('admin', false) == true;
+    }
+
+    function isNonAnonymous() {
+      return isAuthenticated() &&
+        request.auth.token.get('firebase', {}).get('sign_in_provider', 'anonymous') != 'anonymous';
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidOptionalStringValue(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Ban & Moderation Enforcement Helpers
+    // ===============================================================
+
+    function isBanDocActive(banData) {
+      return banData is map && (
+        banData.get('status', 'active') == 'banned' ||
+        (banData.get('status', 'active') == 'suspended' &&
+         (!('until' in banData) ||
+          banData.until == null ||
+          (banData.until is number && banData.until > request.time.toMillis())))
+      );
+    }
+
+    function isModerationStateActive(mod) {
+      return mod is map && (
+        mod.get('status', 'active') == 'banned' ||
+        (mod.get('status', 'active') in ['suspended', 'muted'] &&
+         (!('until' in mod) ||
+          mod.until == null ||
+          (mod.until is number && mod.until > request.time.toMillis())))
+      );
+    }
+
+    function isUserChatModerated() {
+      return (
+        exists(/databases/$(database)/documents/nf_app_bans/$(request.auth.uid)) &&
+        isBanDocActive(get(/databases/$(database)/documents/nf_app_bans/$(request.auth.uid)).data)
+      ) || (
+        exists(/databases/$(database)/documents/nf_app_users/$(request.auth.uid)) &&
+        isModerationStateActive(
+          get(/databases/$(database)/documents/nf_app_users/$(request.auth.uid)).data.get('moderation', null)
+        )
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUserModerationState(mod) {
+      return mod is map &&
+        mod.keys().hasOnly(['status', 'reason', 'until', 'warningCount', 'lastWarning', 'lastWarningAt', 'updatedAt', 'updatedBy']) &&
+        mod.keys().hasAll(['status', 'updatedAt']) &&
+        mod.status in ['active', 'muted', 'suspended', 'banned'] &&
+        isValidOptionalStringValue(mod, 'reason', 0, 500) &&
+        (!('until' in mod) || mod.until == null || (mod.until is number && mod.until >= 0)) &&
+        (!('warningCount' in mod) || (mod.warningCount is number && mod.warningCount >= 0 && mod.warningCount <= 10000)) &&
+        isValidOptionalStringValue(mod, 'lastWarning', 0, 500) &&
+        (!('lastWarningAt' in mod) || (mod.lastWarningAt is number && mod.lastWarningAt >= 0)) &&
+        mod.updatedAt is number && mod.updatedAt >= 0 &&
+        isValidOptionalStringValue(mod, 'updatedBy', 0, 254);
+    }
+
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'email', 'isGuest', 'age', 'masjidId', 'emblemId',
+          'createdAt', 'lastActiveAt', 'avatarTrialStartedAt', 'online',
+          'jamaatRemindersEnabled', 'chatSoundEnabled', 'chatHapticsEnabled',
+          'chatClearedAt', 'typingTo', 'typingAt', 'theme', 'language',
+          'cityName', 'lat', 'lng', 'logs', 'tasbih', 'planner',
+          'reflections', 'masjidProofs', 'moderation',
+          'adminRankOverrideTierIndex'
+        ]) &&
+        hasRequiredFields([
+          'id', 'name', 'age', 'masjidId', 'emblemId', 'createdAt',
+          'lastActiveAt', 'online', 'jamaatRemindersEnabled', 'cityName',
+          'lat', 'lng', 'logs', 'tasbih'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 80 &&
+        (!('email' in data) || data.email == null ||
+          (data.email is string && data.email.size() <= 254 && (data.email == '' || isValidEmail(data.email)))) &&
+        (!('isGuest' in data) || data.isGuest is bool) &&
+        data.age is number && data.age >= 0 && data.age <= 150 &&
+        data.masjidId is string && data.masjidId.size() <= 128 &&
+        data.emblemId is string && data.emblemId.size() > 0 && data.emblemId.size() <= 64 &&
+        data.createdAt is number && data.createdAt > 0 &&
+        data.lastActiveAt is number && data.lastActiveAt >= 0 &&
+        (!('avatarTrialStartedAt' in data) || data.avatarTrialStartedAt == null ||
+          (data.avatarTrialStartedAt is number && data.avatarTrialStartedAt >= 0)) &&
+        data.online is bool &&
+        data.jamaatRemindersEnabled is bool &&
+        (!('chatSoundEnabled' in data) || data.chatSoundEnabled is bool) &&
+        (!('chatHapticsEnabled' in data) || data.chatHapticsEnabled is bool) &&
+        (!('chatClearedAt' in data) || (data.chatClearedAt is number && data.chatClearedAt >= 0)) &&
+        (!('typingTo' in data) || data.typingTo == null ||
+          (data.typingTo is string && data.typingTo.size() <= 128)) &&
+        (!('typingAt' in data) || (data.typingAt is number && data.typingAt >= 0)) &&
+        (!('theme' in data) || data.theme in ['light', 'dark']) &&
+        (!('language' in data) || data.language in ['default', 'en', 'hi', 'ur', 'ar']) &&
+        data.cityName is string && data.cityName.size() <= 120 &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.logs is map && data.logs.size() <= 2000 &&
+        data.tasbih is map && data.tasbih.size() <= 20 &&
+        (!('planner' in data) || (data.planner is map && data.planner.size() <= 2000)) &&
+        (!('reflections' in data) || (data.reflections is map && data.reflections.size() <= 2000)) &&
+        (!('masjidProofs' in data) || (data.masjidProofs is list && data.masjidProofs.size() <= 200)) &&
+        (!('moderation' in data) || data.moderation == null || isValidUserModerationState(data.moderation)) &&
+        (!('adminRankOverrideTierIndex' in data) || data.adminRankOverrideTierIndex == null ||
+          (data.adminRankOverrideTierIndex is int && data.adminRankOverrideTierIndex >= 0 && data.adminRankOverrideTierIndex <= 23));
+    }
+
+    function isValidPrayerSlot(slot) {
+      return slot is map &&
+        slot.keys().hasOnly(['azaan', 'jamaat']) &&
+        slot.keys().hasAll(['azaan', 'jamaat']) &&
+        slot.azaan is string && slot.azaan.size() <= 20 &&
+        slot.jamaat is string && slot.jamaat.size() <= 20;
+    }
+
+    function isValidTimingsMap(timings) {
+      return timings is map &&
+        timings.keys().hasOnly(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) &&
+        timings.keys().hasAll(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) &&
+        isValidPrayerSlot(timings.fajr) &&
+        isValidPrayerSlot(timings.dhuhr) &&
+        isValidPrayerSlot(timings.asr) &&
+        isValidPrayerSlot(timings.maghrib) &&
+        isValidPrayerSlot(timings.isha);
+    }
+
+    function isValidMasjid(data, masjidId) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'area', 'streetMark', 'city', 'state', 'country',
+          'scheduleDate', 'deleted', 'announcement', 'timings',
+          'jummahAzaan', 'jummahJamaat'
+        ]) &&
+        data.id is string && data.id == masjidId && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
+        isValidOptionalStringValue(data, 'area', 0, 120) &&
+        isValidOptionalStringValue(data, 'streetMark', 0, 120) &&
+        isValidOptionalStringValue(data, 'city', 0, 120) &&
+        isValidOptionalStringValue(data, 'state', 0, 120) &&
+        isValidOptionalStringValue(data, 'country', 0, 120) &&
+        isValidOptionalStringValue(data, 'scheduleDate', 0, 40) &&
+        (!('deleted' in data) || data.deleted is bool) &&
+        (
+          (data.get('deleted', false) == true &&
+           (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 1000)) &&
+           (!('timings' in data) || isValidTimingsMap(data.timings)) &&
+           isValidOptionalStringValue(data, 'jummahAzaan', 0, 20) &&
+           isValidOptionalStringValue(data, 'jummahJamaat', 0, 20)) ||
+          (hasRequiredFields(['id', 'name', 'announcement', 'timings', 'jummahAzaan', 'jummahJamaat']) &&
+           data.announcement is string && data.announcement.size() <= 1000 &&
+           isValidTimingsMap(data.timings) &&
+           data.jummahAzaan is string && data.jummahAzaan.size() <= 20 &&
+           data.jummahJamaat is string && data.jummahJamaat.size() <= 20)
+        );
+    }
+
+    function isValidChatReplyTo(replyTo) {
+      return replyTo is map &&
+        replyTo.keys().hasOnly(['id', 'senderName', 'text', 'hasImage', 'hasAudio']) &&
+        replyTo.keys().hasAll(['id', 'senderName', 'text']) &&
+        replyTo.id is string && replyTo.id.size() > 0 && replyTo.id.size() <= 128 &&
+        replyTo.senderName is string && replyTo.senderName.size() > 0 && replyTo.senderName.size() <= 80 &&
+        replyTo.text is string && replyTo.text.size() <= 500 &&
+        (!('hasImage' in replyTo) || replyTo.hasImage is bool) &&
+        (!('hasAudio' in replyTo) || replyTo.hasAudio is bool);
+    }
+
+    function isValidChatMessage(data, chatId) {
+      return hasOnlyAllowedFields([
+          'id', 'threadId', 'senderId', 'recipientId', 'text',
+          'imageDataUrl', 'audioDataUrl', 'audioDurationSec',
+          'replyTo', 'editedAt', 'seenBy', 'createdAt',
+          'serverCreatedAt', 'expiresAt', 'serverTs'
+        ]) &&
+        hasRequiredFields([
+          'id', 'threadId', 'senderId', 'recipientId', 'text',
+          'createdAt', 'expiresAt'
+        ]) &&
+        data.id is string && data.id == chatId && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.threadId is string && data.threadId.size() > 0 && data.threadId.size() <= 128 &&
+        data.senderId is string && data.senderId.size() > 0 && data.senderId.size() <= 128 &&
+        data.recipientId is string && data.recipientId.size() > 0 && data.recipientId.size() <= 128 &&
+        data.text is string && data.text.size() <= 4000 &&
+        isValidOptionalStringValue(data, 'imageDataUrl', 0, 950000) &&
+        isValidOptionalStringValue(data, 'audioDataUrl', 0, 950000) &&
+        (!('audioDurationSec' in data) ||
+          (data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 600)) &&
+        (!('replyTo' in data) || isValidChatReplyTo(data.replyTo)) &&
+        (!('editedAt' in data) || (data.editedAt is number && data.editedAt >= 0)) &&
+        (!('seenBy' in data) || (data.seenBy is map && data.seenBy.size() <= 500)) &&
+        data.createdAt is number && data.createdAt > 0 &&
+        (!('serverCreatedAt' in data) || (data.serverCreatedAt is number && data.serverCreatedAt >= 0)) &&
+        data.expiresAt is number && data.expiresAt > data.createdAt &&
+        (!('serverTs' in data) || data.serverTs is timestamp);
+    }
+
+    function isValidSeenByOnlyUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy']) &&
+        request.resource.data.seenBy is map &&
+        request.resource.data.seenBy.size() <= 500 &&
+        (
+          (!('seenBy' in resource.data) || resource.data.seenBy == null)
+            ? request.resource.data.seenBy.keys().hasOnly([request.auth.uid])
+            : request.resource.data.seenBy.diff(resource.data.seenBy).affectedKeys().hasOnly([request.auth.uid])
+        ) &&
+        request.resource.data.seenBy[request.auth.uid] is number &&
+        request.resource.data.seenBy[request.auth.uid] > 0;
+    }
+
+    function isValidNotification(data, notifId) {
+      return hasOnlyAllowedFields([
+          'id', 'type', 'masjidAction', 'title', 'detail',
+          'actorId', 'actorName', 'target', 'createdAt', 'read'
+        ]) &&
+        hasRequiredFields([
+          'id', 'type', 'title', 'detail', 'actorId',
+          'actorName', 'target', 'createdAt'
+        ]) &&
+        data.id is string && data.id == notifId && data.id.size() > 0 && data.id.size() <= 160 &&
+        data.type in ['masjid', 'chat', 'proof', 'member', 'moderation'] &&
+        (!('masjidAction' in data) || data.masjidAction in ['added', 'updated', 'removed']) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.detail is string && data.detail.size() <= 600 &&
+        data.actorId is string && data.actorId.size() > 0 && data.actorId.size() <= 128 &&
+        data.actorName is string && data.actorName.size() > 0 && data.actorName.size() <= 80 &&
+        data.target in ['prayers', 'timings', 'ranks', 'account', 'community'] &&
+        data.createdAt is number && data.createdAt > 0 &&
+        (!('read' in data) || data.read is bool);
+    }
+
+    function isValidChatReport(data, reportId) {
+      return hasOnlyAllowedFields([
+          'id', 'messageId', 'messageText', 'hasMedia', 'senderId',
+          'senderName', 'reporterId', 'reporterName', 'reason',
+          'status', 'createdAt', 'resolvedAt', 'resolvedBy', 'resolutionNote'
+        ]) &&
+        hasRequiredFields([
+          'id', 'messageId', 'messageText', 'senderId', 'senderName',
+          'reporterId', 'reporterName', 'reason', 'status', 'createdAt'
+        ]) &&
+        data.id is string && data.id == reportId && data.id.size() > 0 && data.id.size() <= 160 &&
+        data.messageId is string && data.messageId.size() > 0 && data.messageId.size() <= 128 &&
+        data.messageText is string && data.messageText.size() <= 4000 &&
+        (!('hasMedia' in data) || data.hasMedia is bool) &&
+        data.senderId is string && data.senderId.size() > 0 && data.senderId.size() <= 128 &&
+        data.senderName is string && data.senderName.size() > 0 && data.senderName.size() <= 80 &&
+        data.reporterId is string && data.reporterId.size() > 0 && data.reporterId.size() <= 128 &&
+        data.reporterName is string && data.reporterName.size() > 0 && data.reporterName.size() <= 80 &&
+        data.reason is string && data.reason.size() > 0 && data.reason.size() <= 500 &&
+        data.status in ['open', 'resolved', 'dismissed'] &&
+        data.createdAt is number && data.createdAt > 0 &&
+        (!('resolvedAt' in data) || (data.resolvedAt is number && data.resolvedAt >= 0)) &&
+        isValidOptionalStringValue(data, 'resolvedBy', 0, 254) &&
+        isValidOptionalStringValue(data, 'resolutionNote', 0, 500);
+    }
+
+    function isValidBanRecord(data, banId) {
+      return hasOnlyAllowedFields([
+          'id', 'uid', 'email', 'name', 'status', 'reason',
+          'until', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['id', 'uid', 'status', 'reason', 'updatedAt', 'updatedBy']) &&
+        data.id is string && data.id == banId && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        (!('email' in data) || data.email == null ||
+          (data.email is string && data.email.size() <= 254 && (data.email == '' || isValidEmail(data.email)))) &&
+        (!('name' in data) || data.name == null ||
+          (data.name is string && data.name.size() <= 80)) &&
+        data.status in ['suspended', 'banned'] &&
+        data.reason is string && data.reason.size() > 0 && data.reason.size() <= 500 &&
+        (!('until' in data) || data.until == null || (data.until is number && data.until >= 0)) &&
+        data.updatedAt is number && data.updatedAt > 0 &&
+        data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 254;
+    }
+
+    function isValidModerationConfig(data) {
+      return hasOnlyAllowedFields([
+          'customBlockedWords', 'autoFilterEnabled', 'autoWarnOnFilter', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'customBlockedWords', 'autoFilterEnabled', 'autoWarnOnFilter', 'updatedAt'
+        ]) &&
+        data.customBlockedWords is list && data.customBlockedWords.size() <= 500 &&
+        data.autoFilterEnabled is bool &&
+        data.autoWarnOnFilter is bool &&
+        data.updatedAt is number && data.updatedAt > 0;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profiles (community leaderboard, chat display names, presence, moderation state)
+    match /nf_app_users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isValidUserProfile(request.resource.data) && (
+        isAdmin() ||
+        (isOwner(userId) &&
+         request.resource.data.id == userId &&
+         (!('moderation' in request.resource.data) || request.resource.data.moderation == null) &&
+         (!('adminRankOverrideTierIndex' in request.resource.data) || request.resource.data.adminRankOverrideTierIndex == null))
+      );
+      allow update: if isValidUserProfile(request.resource.data) && (
+        isAdmin() ||
+        (isOwner(userId) &&
+         areImmutableFieldsUnchanged(['id', 'createdAt', 'moderation', 'adminRankOverrideTierIndex']))
+      );
+      allow delete: if isAdmin() || isOwner(userId);
+    }
+
+    // Shared community masjids and prayer schedules
+    match /nf_app_masjids/{masjidId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidMasjid(request.resource.data, masjidId);
+      allow update: if isAuthenticated() &&
+        isValidMasjid(request.resource.data, masjidId) &&
+        areImmutableFieldsUnchanged(['id']);
+      allow delete: if isAdmin() || isNonAnonymous();
+    }
+
+    // Community chat messages (blocked for anonymous, banned, suspended, or muted users)
+    match /nf_app_chats/{chatId} {
+      allow read: if isAdmin() || (isAuthenticated() && (
+        resource.data.recipientId == 'public' ||
+        resource.data.senderId == request.auth.uid ||
+        resource.data.recipientId == request.auth.uid));
+      allow create: if isNonAnonymous() &&
+        request.auth.uid == request.resource.data.senderId &&
+        !isUserChatModerated() &&
+        isValidChatMessage(request.resource.data, chatId);
+      allow update: if (
+        isAdmin() &&
+        isValidChatMessage(request.resource.data, chatId)
+      ) || (
+        isNonAnonymous() &&
+        !isUserChatModerated() &&
+        resource.data.senderId == request.auth.uid &&
+        isValidChatMessage(request.resource.data, chatId) &&
+        areImmutableFieldsUnchanged([
+          'id', 'threadId', 'senderId', 'recipientId',
+          'createdAt', 'expiresAt', 'serverCreatedAt', 'serverTs'
+        ])
+      ) || (
+        isNonAnonymous() &&
+        !isUserChatModerated() &&
+        isValidSeenByOnlyUpdate()
+      );
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.senderId == request.auth.uid);
+    }
+
+    // Community notifications
+    match /nf_app_notifications/{notifId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidNotification(request.resource.data, notifId);
+      allow update: if (isAdmin() || (isAuthenticated() && resource.data.actorId == request.auth.uid)) &&
+        isValidNotification(request.resource.data, notifId) &&
+        areImmutableFieldsUnchanged(['id', 'type', 'actorId', 'createdAt']);
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.actorId == request.auth.uid);
+    }
+
+    // Abuse & moderation reports (reporter can create open reports; only admin can read/resolve/delete)
+    match /nf_app_reports/{reportId} {
+      allow read: if isAdmin();
+      allow create: if isNonAnonymous() &&
+        isValidChatReport(request.resource.data, reportId) &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.status == 'open' &&
+        !('resolvedAt' in request.resource.data) &&
+        !('resolvedBy' in request.resource.data) &&
+        !('resolutionNote' in request.resource.data);
+      allow update: if isAdmin() &&
+        isValidChatReport(request.resource.data, reportId) &&
+        areImmutableFieldsUnchanged(['id', 'messageId', 'senderId', 'reporterId', 'createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Ban & suspension records (self-readable by UID or verified email; admin-only write)
+    match /nf_app_bans/{banId} {
+      allow read: if isAdmin() || (
+        isAuthenticated() && (
+          banId == request.auth.uid ||
+          resource.data.uid == request.auth.uid ||
+          (request.auth.token.get('email_verified', false) == true &&
+           'email' in request.auth.token &&
+           request.auth.token.email is string &&
+           (resource.data.email == request.auth.token.email ||
+            resource.data.email == request.auth.token.email.lower()))
+        )
+      );
+      allow create: if isAdmin() && isValidBanRecord(request.resource.data, banId);
+      allow update: if isAdmin() && isValidBanRecord(request.resource.data, banId);
+      allow delete: if isAdmin();
+    }
+
+    // Admin moderation configuration (readable by signed-in clients; admin-only write)
+    match /nf_app_admin_config/{configId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidModerationConfig(request.resource.data);
+      allow update: if isAdmin() && isValidModerationConfig(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
