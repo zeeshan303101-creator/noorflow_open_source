@@ -11,6 +11,7 @@ This is a work in progress, **not a verified production build**. The public clie
 1. Install compatible Node.js, Android Studio and JDK tooling for the versions in `package.json` and the Android Gradle files.
 2. Run `npm ci` to restore dependencies. Do not share `node_modules` in commits.
 3. Run `npm start` to start the Expo bundler. This project includes custom Android native modules, so use a native development build rather than assuming Expo Go supports every feature.
+   - For a quick Android Expo Go preview, the app skips loading the native notifications library to avoid the startup crash seen with unsupported push APIs. System notification delivery (including reminder scheduling) is unavailable in this preview; use a development build to test notifications and other native features. The preview has not yet been device-verified.
 4. Android development builds require a local debug keystore at `android/app/debug.keystore`. Generate one locally using Android Studio or `keytool`; never commit signing material. Use your own application signing keys for releases.
 
 ## Verification

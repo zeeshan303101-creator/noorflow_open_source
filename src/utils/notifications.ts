@@ -1,7 +1,15 @@
-import * as Notifications from 'expo-notifications';
+import { isRunningInExpoGo } from 'expo';
+import type * as NotificationTypes from 'expo-notifications';
 import { Platform } from 'react-native';
 import { AppNotification, Masjid } from '../types/noorflow';
 import { PRAYER_META, PRAYER_ORDER, timeToMinutes } from './prayerTimes';
+
+// Android Expo Go can throw even when importing the notifications package.
+// Keep native notifications in development/standalone builds; preview without them in Expo Go.
+const Notifications: typeof NotificationTypes | null =
+  Platform.OS === 'android' && isRunningInExpoGo()
+    ? null
+    : require('expo-notifications');
 
 const CHANNEL_ID = 'noorflow-alerts';
 const CHAT_CHANNEL_ID = 'noorflow-community-chat';
@@ -31,7 +39,7 @@ export function setCommunityChatForegroundFlag(active: boolean): void {
   communityChatForegroundActive = active;
 }
 
-Notifications.setNotificationHandler({
+Notifications?.setNotificationHandler({
   handleNotification: async (notification) => {
     const data = notification.request.content.data as { type?: string; messageId?: string } | undefined;
     if (data?.type === 'community_chat') {
@@ -66,7 +74,7 @@ Notifications.setNotificationHandler({
 });
 
 export async function ensureNotificationChannel() {
-  if (Platform.OS === 'android') {
+  if (Notifications && Platform.OS === 'android') {
     await Promise.all([
       Notifications.setNotificationChannelAsync(CHANNEL_ID, {
         name: 'NoorFlow Alerts & Jamaat Reminders',
@@ -90,7 +98,7 @@ export async function ensureNotificationChannel() {
 }
 
 export async function requestNotificationPermissions(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
+  if (!Notifications || Platform.OS === 'web') return false;
   try {
     await ensureNotificationChannel();
     const { status: existing } = await Notifications.getPermissionsAsync();
@@ -106,7 +114,7 @@ export async function registerForNativePushTokenAsync(): Promise<{
   token: string;
   platform: 'android' | 'ios';
 } | null> {
-  if (Platform.OS === 'web') return null;
+  if (!Notifications || Platform.OS === 'web') return null;
   try {
     const granted = await requestNotificationPermissions();
     if (!granted) return null;
@@ -125,7 +133,7 @@ export async function registerForNativePushTokenAsync(): Promise<{
 export function subscribeNativePushTokenUpdates(
   onToken: (token: string, platform: 'android' | 'ios') => void
 ): () => void {
-  if (Platform.OS === 'web') return () => {};
+  if (!Notifications || Platform.OS === 'web') return () => {};
   const sub = Notifications.addPushTokenListener((deviceToken) => {
     const token = typeof deviceToken?.data === 'string' ? deviceToken.data.trim() : '';
     if (token) {
@@ -135,11 +143,12 @@ export function subscribeNativePushTokenUpdates(
   return () => sub.remove();
 }
 
-function getImmediateTrigger(): Notifications.NotificationTriggerInput {
+function getImmediateTrigger(): NotificationTypes.NotificationTriggerInput {
   return Platform.OS === 'android' ? { channelId: CHANNEL_ID } : null;
 }
 
 export async function sendTestJamaatReminder(masjidName: string): Promise<boolean> {
+  if (!Notifications) return false;
   const granted = await requestNotificationPermissions();
   if (!granted) return false;
   await Notifications.scheduleNotificationAsync({
@@ -154,7 +163,7 @@ export async function sendTestJamaatReminder(masjidName: string): Promise<boolea
 }
 
 export async function syncDailyJamaatReminders(masjid: Masjid, enabled: boolean): Promise<void> {
-  if (Platform.OS === 'web') return;
+  if (!Notifications || Platform.OS === 'web') return;
   try {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     for (const item of scheduled) {
@@ -240,6 +249,7 @@ export async function notifyIncomingCommunityMessage(params: {
   replyToSenderName?: string;
 }): Promise<void> {
   if (
+    !Notifications ||
     !params.senderId ||
     params.senderId === params.currentUserId ||
     (params.firebaseUid && params.senderId === params.firebaseUid)
@@ -265,7 +275,7 @@ export async function notifyIncomingCommunityMessage(params: {
 }
 
 export function subscribeNotificationTap(onOpenCommunityChat: () => void): () => void {
-  if (Platform.OS === 'web') return () => {};
+  if (!Notifications || Platform.OS === 'web') return () => {};
   let active = true;
   Notifications.getLastNotificationResponseAsync()
     .then((response) => {
@@ -296,7 +306,7 @@ export async function notifyCommunityAlert(
   alert: AppNotification,
   currentUserId: string
 ): Promise<void> {
-  if (!alert || alert.actorId === currentUserId || isAdminBroadcastNotification(alert)) return;
+  if (!Notifications || !alert || alert.actorId === currentUserId || isAdminBroadcastNotification(alert)) return;
   const granted = await requestNotificationPermissions();
   if (!granted) return;
   await Notifications.scheduleNotificationAsync({
