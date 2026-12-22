@@ -6,12 +6,20 @@ NoorFlow is an Android-first React Native / Expo app for prayer tracking, prayer
 
 This is a work in progress, **not a verified production build**. The public client defaults to local mode. The full Android build is not yet verified. The bundled local source checks can be run without installing dependencies.
 
-## Getting started
+## Quick Android preview (Expo Go)
+
+1. Download and extract the repository ZIP from GitHub (or clone it).
+2. In a terminal opened in the project folder, install dependencies with `npm install`.
+3. Run `npx expo start --clear`. Connect your Android phone and computer to the same Wi-Fi and scan the QR code from the Expo Go app. If a previous preview is cached, stop the server and restart using `npx expo start --clear --port 8082`.
+4. Accept the in-app pledge and select **Continue as guest (preview)**. No Firebase configuration or Google account is required for this offline preview.
+
+The maintainer confirmed the app opened and guest access worked on an Android phone. This is a basic preview check, not a full functional or native APK test. Native Google sign-in, cloud sync and system notifications are outside this preview. Do not run `npm audit fix --force` blindly; review dependency updates for Expo compatibility.
+
+## Native development builds
 
 1. Install compatible Node.js, Android Studio and JDK tooling for the versions in `package.json` and the Android Gradle files.
 2. Run `npm ci` to restore dependencies. Do not share `node_modules` in commits.
 3. Run `npm start` to start the Expo bundler. This project includes custom Android native modules, so use a native development build rather than assuming Expo Go supports every feature.
-   - For a quick Android Expo Go preview, the app skips loading the native notifications library to avoid the startup crash seen with unsupported push APIs. System notification delivery (including reminder scheduling) is unavailable in this preview; use a development build to test notifications and other native features. The preview opens on an Android device after restarting Metro on a fresh port. With no Firebase configuration, Expo Go also offers an offline guest preview; Google sign-in and cloud sync are not available in that preview. Guest onboarding is not yet device-verified.
 4. Android development builds require a local debug keystore at `android/app/debug.keystore`. Generate one locally using Android Studio or `keytool`; never commit signing material. Use your own application signing keys for releases.
 
 ## Verification
